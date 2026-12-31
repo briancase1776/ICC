@@ -160,6 +160,11 @@ those pipes with the rest.
 - What writes into p's merge is a seat's tee, not the seat, and the tee
   can fall behind partway through a message. The merge goes by the count,
   so that changes when a message comes out and not whether it is whole.
+  Measured on a mesh-p 3, three seats putting on at once a message of
+  3000 to 400000 bytes, with four busy loops for every CPU: whole in 200
+  of 200 trials with every seat reading, and in 80 of 80 with one seat
+  reading nothing for the first second, at DEPTH 1 and 2. Three writers
+  straight into a merge, with no tee, 40 of 40.
 - A seat that does not read stops each tee that feeds it once its cable
   from that tee fills, and that tee puts nothing more into p's merge
   either. If that is partway through a message, the merge waits for the

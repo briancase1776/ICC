@@ -1,22 +1,29 @@
 #!/bin/bash
 ##
 # @file create
-# @brief Copy what SIDE writes into every SRC onto DST, and print the merge.
-# @details create DST SIDE SRC... DST and every SRC are pipes Pipes made,
-#          every lane of them a fifo, all with the same even lane count.
-#          SIDE is 0 or 1, the side whose writes are copied. No SRC is DST
-#          and none is given twice, in any spelling. One copier, a shell of
-#          its own, goes round the SRCs in the order given and drains each
-#          in turn: while any lane SIDE writes of that SRC has bytes, it
-#          takes a dd(1) block at bs=4096 off each such lane and writes it
-#          to the same lane of DST, and only when none has any does it go
-#          on to the next SRC. Byte for byte, in order per inlet, until
-#          removed; the copier ignores a hangup, as a server does. create
-#          opens every lane the copier uses itself, so a pipe whose hold is
-#          dead blocks create, where the caller's bound reaches it. The
-#          merge's directory holds two files: merge, naming DST, SIDE and
-#          each SRC a line, and pid, the copier's. The merge makes nothing
-#          but itself.
+# @brief Copy what SIDE writes into every SRC onto DST, a message at a
+#        time, and print the merge.
+# @details create DST SIDE DEPTH SRC... DST and every SRC are pipes Pipes
+#          made, every lane of them a fifo, all with the same even lane
+#          count. SIDE is 0 or 1, the side whose writes are copied. DEPTH
+#          is how many fifos in series each inlet lane waits in, 1 or
+#          more, the SRC's own lane the first of them. No SRC is DST and
+#          none is given twice, in any spelling.
+#          The fifos past the first are the merge's own, in its directory,
+#          with a dd(1) at bs=4096 between each and the next: the fifos hold
+#          the bytes and the dd only copies. One copier, a shell of its own,
+#          goes round the SRCs in the order given. When one has something
+#          it takes a message off it, a count line and that many bytes,
+#          and puts the whole of it on DST before it looks at the next, so
+#          messages come out of DST whole whoever writes when. The rest
+#          wait in their fifos. With more than one lane a side a message
+#          lies over the lanes as Frames lays it. It goes on until removed;
+#          the copier and every dd ignore a hangup, as a server does.
+#          create opens every lane itself, so a pipe whose hold is dead
+#          blocks create, where the caller's bound reaches it. The merge's
+#          directory holds merge, naming DST, SIDE and each SRC a line;
+#          pid, the copier's; and the fifos, each SRC.LANE.PIPE, all three
+#          counted from 0. The merge makes nothing but itself.
 #          The directory is printed the moment it is made, as icc-lib's
 #          pMakeDir does it, so a create that fails after has already
 #          said what it made. A create that cannot finish takes its
@@ -35,14 +42,20 @@
 ##
 pDst=$1
 eSide=$2
+nDepth=$3
 set -eu
 source "$(dirname "$0")/../../icc-lib/scripts/lib"
-[ $# -ge 3 ] || {
-  echo "usage: create DST SIDE SRC..." >&2
+[ $# -ge 4 ] || {
+  echo "usage: create DST SIDE DEPTH SRC..." >&2
   exit 1
 }
-shift 2
+shift 3
 vSide "$eSide"
+nDepth=$(nCount depth "$nDepth")
+[ "$nDepth" -ge 1 ] || {
+  echo "depth must be 1 or more" >&2
+  exit 1
+}
 # DST and every SRC are checked as icc-lib's nLanesOf checks them, which is
 # how Tee's create and Frames' read and write check theirs. A numeric entry
 # that is not a lane would count toward the count and then fail the open
@@ -90,36 +103,71 @@ pMakeDir icc-merge
 # Both files from here on, so a merge is the same shape to list and to remove
 # before the copier is forked as after. The opens below can wait forever.
 : > "$pDir/pid"
-# Every lane the copier moves is opened here, where a wait or a failure is
-# this shell's own and the caller's bound reaches it. Opened in the copier
-# instead, a lane whose hold is dead blocks a forked shell that still holds
-# this one's stdout, and $(create) never returns though create has. The
-# outlet lanes are opened for writing, one fd each in lane order; the inlet
-# lanes for reading, as dd's if= was, so an inlet whose hold is gone reads
-# as the end of it. aIns holds them SRC by SRC, lanes in order within a SRC.
+# Every lane is opened here, where a wait or a failure is this shell's own
+# and the caller's bound reaches it. Opened in the copier instead, a lane
+# whose hold is dead blocks a forked shell that still holds this one's
+# stdout, and $(create) never returns though create has. The outlet lanes are
+# opened for writing, one fd each in lane order; the inlet lanes for reading
+# only, so an inlet whose hold is gone reads as the end of it.
 aOuts=()
-aIns=()
 for ((iLane = eSide; iLane < nLanes; iLane += 2)); do
   exec {fdLane}> "$pDst/$iLane"
   aOuts+=("$fdLane")
 done
-for pSrc in "${aSrcs[@]}"; do
+nPerSrc=${#aOuts[@]}
+# Behind each inlet lane, the merge's own fifos, DEPTH - 1 of them, and what
+# the dd in front of each reads and writes: aFroms and aTos, a dd an entry.
+# Each fifo is opened both ways first, because that open waits for nobody,
+# and that one is closed once each end has its own: a fifo held both ways
+# never ends, and the end of an inlet has to come down its stack to the
+# copier. aIns holds the last fifo of each stack, SRC by SRC, lanes in order
+# within a SRC.
+aIns=()
+aFroms=()
+aTos=()
+fdMark=
+for ((iSrc = 0; iSrc < ${#aSrcs[@]}; iSrc++)); do
   for ((iLane = eSide; iLane < nLanes; iLane += 2)); do
-    exec {fdLane}< "$pSrc/$iLane"
+    exec {fdLane}< "${aSrcs[iSrc]}/$iLane"
+    [ -n "$fdMark" ] || fdMark=$fdLane
+    for ((iPipe = 1; iPipe < nDepth; iPipe++)); do
+      pFifo=$pDir/$iSrc.$iLane.$iPipe
+      mkfifo "$pFifo"
+      exec {fdBoth}<> "$pFifo"
+      exec {fdTo}> "$pFifo"
+      aFroms+=("$fdLane")
+      aTos+=("$fdTo")
+      exec {fdLane}< "$pFifo"
+      exec {fdBoth}>&-
+    done
     aIns+=("$fdLane")
   done
 done
-nPerSrc=${#aOuts[@]}
 (
   # A server, started as icc-lib's vServe says. Its fd 0 is the first SRC's
   # first lane it copies, which is what list and remove know it by, the way
   # Pipes finds a holder. Its stdout and stderr go nowhere: the outlet
-  # carries what the inlets wrote and nothing else. dd's summary is kept for
-  # the one line that says the end of an inlet was reached, 0+0 records in,
-  # so it must be dd's own words and not a translation of them.
+  # carries what the inlets wrote and nothing else.
   vServe
-  exec 0<&"${aIns[0]}" >/dev/null 2>&1
+  exec 0<&"$fdMark" >/dev/null 2>&1
   export LC_ALL=C
+  # The dd's are its children, and however it ends they end with it.
+  trap 'pkill -KILL -P "$BASHPID"' EXIT
+  # One dd from each fifo to the next, for as long as the merge is up. It
+  # holds its own two ends and no other: one that held another's would keep
+  # a stack from ending.
+  for iJoint in "${!aFroms[@]}"; do
+    (
+      exec 0<&"${aFroms[iJoint]}" 1>&"${aTos[iJoint]}"
+      for fdLane in "${aFroms[@]}" "${aTos[@]}" "${aIns[@]}" "${aOuts[@]}"; do
+        exec {fdLane}>&-
+      done
+      exec dd bs=4096
+    ) &
+  done
+  for fdLane in "${aFroms[@]}" "${aTos[@]}"; do
+    exec {fdLane}>&-
+  done
   # A pipe this shell holds both ends of: nothing is ever written to it, so
   # a timed read on it waits out its time and returns, a pause with no
   # process forked for it.
@@ -127,30 +175,31 @@ nPerSrc=${#aOuts[@]}
   while :; do
     bIdle=1
     for ((iSrc = 0; iSrc < ${#aSrcs[@]}; iSrc++)); do
-      # Drain this SRC before the next: another inlet's bytes cannot land
-      # between two blocks of this one while this one still has any waiting.
-      bMore=1
-      while [ "$bMore" -eq 1 ]; do
-        bMore=0
-        for ((iPer = 0; iPer < nPerSrc; iPer++)); do
-          fdIn=${aIns[iSrc * nPerSrc + iPer]}
-          read -t 0 -u "$fdIn" || continue
-          # One block, at most PIPE_BUF, so it lands whole on the outlet. A
-          # dd that fails could not write the outlet, and one that read
-          # nothing met the end of its inlet: either way the merge is over.
-          # exec, so the dd is the copier's own child and not a subshell's:
-          # with a trap set bash forks the substitution and forks again for
-          # dd, and remove, which kills the copier's children, would miss it.
-          osStats=$(exec dd bs=4096 count=1 <&"$fdIn" 2>&1 \
-            >&"${aOuts[iPer]}") || exit 0
-          case $osStats in
-            0+0\ *)
-              exit 0
-              ;;
-          esac
-          bMore=1
-          bIdle=0
-        done
+      read -t 0 -u "${aIns[iSrc * nPerSrc]}" || continue
+      bIdle=0
+      # The count line, on the SRC's first lane, 18 digits at most, as
+      # icc-lib's nCount has it. The end of the inlet, or a line that is not
+      # a count, ends the merge: where the next message starts, nothing
+      # else says.
+      IFS= read -r -n 19 -u "${aIns[iSrc * nPerSrc]}" osCount || exit 0
+      [[ $osCount =~ ^[0-9]{1,18}$ ]] || exit 0
+      printf '%s\n' "$osCount" >&"${aOuts[0]}" || exit 0
+      # Then its bytes, every one before the next SRC is looked at. head -c
+      # takes what it is told and no more, as Pipes says. One lane a side
+      # has them all; more, and they lie as Frames' rule has it, a page to
+      # each lane in turn, the first page short by the count line.
+      nLeft=$((10#$osCount))
+      nWant=$((4096 - ${#osCount} - 1))
+      iPer=0
+      while [ "$nLeft" -gt 0 ]; do
+        if [ "$nPerSrc" -eq 1 ] || [ "$nWant" -gt "$nLeft" ]; then
+          nWant=$nLeft
+        fi
+        head -c "$nWant" <&"${aIns[iSrc * nPerSrc + iPer]}" \
+          >&"${aOuts[iPer]}" || exit 0
+        nLeft=$((nLeft - nWant))
+        nWant=4096
+        iPer=$(((iPer + 1) % nPerSrc))
       done
     done
     [ "$bIdle" -eq 0 ] || read -t 0.05 -u "$fdIdle" || :
@@ -158,7 +207,7 @@ nPerSrc=${#aOuts[@]}
 ) < /dev/null &
 pidCopier=$!
 echo "$pidCopier" > "$pDir/pid"
-for fdLane in "${aOuts[@]}" "${aIns[@]}"; do
+for fdLane in "${aFroms[@]}" "${aTos[@]}" "${aIns[@]}" "${aOuts[@]}"; do
   exec {fdLane}>&-
 done
 # Still ours? A remove that ran while an open above waited took the directory,

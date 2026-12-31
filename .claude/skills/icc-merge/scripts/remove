@@ -9,10 +9,11 @@
 #          file whose every line is a number, which an empty one is. A
 #          pid is killed only while its process still has the first
 #          SRC's lane SIDE open on fd 0, which is the copier's mark, and
-#          the dd it has running, if any, goes first. Nothing checks
-#          that the process is the copier beyond that. Then the two files
-#          go, and the directory with them unless something else is in
-#          it. The pipes on either end are left exactly as they were.
+#          its children, the dd between each fifo and the next and the
+#          head it has running, if any, go first. Nothing checks that the
+#          process is the copier beyond that. Then the two files and the
+#          fifos go, and the directory with them unless something else is
+#          in it. The pipes on either end are left exactly as they were.
 # @stdin nothing
 # @stdout nothing
 # @stderr the reason, on refusal
@@ -82,10 +83,10 @@ while read -r pidCopier; do
   # file, and it is still ours if it has the first SRC's lane SIDE on fd 0.
   # That mark is not this merge's alone -- a second merge from the same inlet
   # has a copier that looks the same -- so it is the pid file that says which
-  # is ours. The copier forks a dd for every block it moves, and a dd still
-  # running when the copier dies is left behind, waiting on a full outlet for
-  # as long as nobody reads it. So the copier is stopped where it stands, so
-  # it forks nothing more, its dd is killed, and then the copier.
+  # is ours. Its children are a dd for each fifo the merge made and a head
+  # for the message it is on, and one that outlived it could wait on a full
+  # outlet for as long as nobody reads it. So the copier is stopped where it
+  # stands, so it forks nothing more, its children are killed, and then it.
   [ "$(readlink "/proc/$pidCopier/fd/0" 2>/dev/null)" = \
     "${aSrcs[0]}/$eSide" ] || continue
   kill -STOP "$pidCopier" 2>/dev/null || continue
@@ -93,10 +94,13 @@ while read -r pidCopier; do
   kill -TERM "$pidCopier" 2>/dev/null || :
   kill -CONT "$pidCopier" 2>/dev/null || :
 done < "$pDir/pid"
-# merge and pid are what create made; take those and nothing else. rmdir
-# refuses a directory with anything left in it, so a wrong path costs a
-# look-alike its own two files and never a stranger's tree.
+# merge, pid and the fifos are what create made; take those and nothing
+# else. rmdir refuses a directory with anything left in it, so a wrong path
+# costs a look-alike its own files and never a stranger's tree.
 rm -f "$pDir/merge" "$pDir/pid"
+for pFifo in "$pDir"/[0-9]*.[0-9]*.[0-9]*; do
+  [ ! -p "$pFifo" ] || rm -f "$pFifo"
+done
 rmdir "$pDir" || {
   echo "not a merge, left in place: $pArg" >&2
   exit 1

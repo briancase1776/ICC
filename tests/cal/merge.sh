@@ -7,8 +7,9 @@
 #          busy loops run for every CPU throughout; TRIALS, a count more
 #          than zero, default 100, how many trials each case has. A case
 #          is a mesh-p 3 of 2 lanes, whose three seats each put on at once,
-#          off one release, a length line, a SEAT line and SIZE bytes of
-#          a, b or c, printf into dd bs=4096, with iflag=fullblock or
+#          off one release, a message: a count line, then a SEAT line and
+#          SIZE bytes of a, b or c, which the count is of. It goes on by
+#          printf into dd bs=4096, with iflag=fullblock or
 #          without, and p takes what the three come to off its read end,
 #          head -c. Every seat reading all along: SIZE 3000, 8000 and
 #          20000 at DEPTH 1, 100000 at 2, 400000 at 6. The same 20000
@@ -19,12 +20,11 @@
 #          got, a header as h and a body as its letter, with their
 #          lengths; or wrong, the writers' and p's status, how much p got
 #          and how much was left, and the runs. Each case then prints a
-#          line, ok or off in front as vFound says: in every trial nothing
-#          lost or wrong; 3000 with the flag whole every time, as Patch
-#          says is certain; seat 2 stalled at DEPTH 1, cut every time; and
-#          with no load added, every other case whole every time. How
-#          often a case is cut under load is what was found, and passes
-#          either way.
+#          line, ok or off in front as vFound says: whole every time, in
+#          every case and at any load, as Merge says. The runs recorded up
+#          to 2026-10-05 are of a merge that went by when an inlet was
+#          empty and not by a count: they put the SEAT line outside the
+#          length, and ok there was not always whole.
 # @stdin nothing
 # @stdout one line per trial, and one per case
 # @stderr whatever failed outside a trial
@@ -129,6 +129,7 @@ vCase() {
   local pRead
   local aBody=()
   local nTotal=0
+  local nCounted
   local iSeat
   local iTrial
   local aWriters=()
@@ -152,7 +153,7 @@ vCase() {
       aInlets+=("$("$pIccPipes/create" 2)")
     done
     pOutlet=$("$pIccPipes/create" 2)
-    pMerge=$("$pIccMerge/create" "$pOutlet" 0 "${aInlets[@]}")
+    pMerge=$("$pIccMerge/create" "$pOutlet" 0 1 "${aInlets[@]}")
     aWrite=("${aInlets[@]}")
     pRead=$pOutlet
   else
@@ -168,9 +169,11 @@ vCase() {
   fi
   for iSeat in 0 1 2; do
     aBody+=("$(head -c "$nSize" /dev/zero | tr '\0' "${osLetters:iSeat:1}")")
-    printf '%s\nSEAT %s\n%s' "$nSize" "$iSeat" "${aBody[iSeat]}" \
+    # The count is of all that follows it: seven bytes of SEAT line, and SIZE
+    nCounted=$((7 + nSize))
+    printf '%s\nSEAT %s\n%s' "$nCounted" "$iSeat" "${aBody[iSeat]}" \
       > "$pWork/m$iSeat"
-    nTotal=$((nTotal + ${#nSize} + 8 + nSize))
+    nTotal=$((nTotal + ${#nCounted} + 1 + nCounted))
   done
   for osPerm in 012 021 102 120 201 210; do
     cat "$pWork/m${osPerm:0:1}" "$pWork/m${osPerm:1:1}" \
@@ -182,7 +185,7 @@ vCase() {
     for iSeat in 0 1 2; do
       (
         read -r -N 1 -t 30 _ < "$pWork/go" || exit 3
-        printf '%s\nSEAT %s\n%s' "$nSize" "$iSeat" "${aBody[iSeat]}" |
+        printf '%s\nSEAT %s\n%s' "$nCounted" "$iSeat" "${aBody[iSeat]}" |
           timeout 60 dd of="${aWrite[iSeat]}/0" bs=4096 $osFlag status=none
       ) &
       aWriters+=($!)
@@ -250,16 +253,7 @@ vCase() {
   vTake
   osCase="$osCase, $nTrials trials: $nWhole whole, $nCut cut, $nWrong"
   osCase="$osCase lost or wrong"
-  if [ "$eHow" = stalled ] && [ "$nDepth" -eq 1 ]; then
-    vFound $((nCut == nTrials)) "$osCase"
-  elif [ "$eHow" = reading ] && [ "$nSize" -eq 3000 ] && [ -n "$osFlag" ]
-  then
-    vFound $((nWhole == nTrials)) "$osCase"
-  elif [ "$nLoad" -eq 0 ]; then
-    vFound $((nWhole == nTrials)) "$osCase"
-  else
-    vFound $((nWrong == 0)) "$osCase"
-  fi
+  vFound $((nWhole == nTrials)) "$osCase"
 }
 
 osLetters=abc

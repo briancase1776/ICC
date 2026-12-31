@@ -11,8 +11,9 @@
 #          with every cable a seat reads in series, see the map name every
 #          pipe, a write bigger than single pipes hold go on with nobody
 #          reading and come out whole. See a seat that reads nothing stop
-#          the tees that feed it, and p's merge go on to the next seat's.
-#          Sit a moot on ring-p 3,
+#          the tees that feed it, and p's merge wait for the message it is
+#          on, and both seats' come out whole once that seat reads. Sit a
+#          moot on ring-p 3,
 #          three seats and a chair blowing raspberries at once through
 #          every tee and merge, and check every one and every seat's
 #          spittle count. A create cut off by a signal leaves nothing
@@ -303,31 +304,32 @@ printf 'yo' > "$pWriteEnd/1"
 pReadEnd=$(pAt 0 0 p)
 [ "$(timeout 1 cat "$pReadEnd/1")" = yo ]
 "$pIccPatch/remove" "$pDir"
-# mesh-p 2: the seats' mesh, and a merge of both for p alone, twice as deep;
-# p writes nothing, and nothing comes back to a writer
+# mesh-p 2: the seats' mesh, and a merge of both for p alone; p writes
+# nothing, and nothing comes back to a writer
 vMake mesh-p 2
-vMade icc-pipes 8
-vMade icc-tee 3
+vMade icc-pipes 7
+vMade icc-tee 2
 vMade icc-merge 1
-vEnds 8
+vEnds 7
 [ "$(grep -c '^p ' "$pDir/patch")" -eq 1 ]
 [ -z "$(pEnd p 0 0)" ]
 [ "$(pEnd p 1 0)" = "$(pEnd p 1 1)" ]
+# p hears through the merge, so what a seat writes is counted, as Merge says
 pWriteEnd=$(pAt 0 0 1)
-printf 'all' > "$pWriteEnd/0"
+printf '3\nall' > "$pWriteEnd/0"
 pReadEnd=$(pAt 1 1 0)
-[ "$(timeout 1 cat "$pReadEnd/0")" = all ]
+[ "$(timeout 1 cat "$pReadEnd/0")" = $'3\nall' ]
 pReadEnd=$(pAt p 1 0)
-[ "$(timeout 1 cat "$pReadEnd/0")" = all ]
+[ "$(timeout 1 cat "$pReadEnd/0")" = $'3\nall' ]
 [ -z "$(pEnd 0 1 0)" ]
 # where the seats meet is p's merge: two writing at once come out whole
 pWriteEnd=$(pAt 0 0 p)
-printf 'a' > "$pWriteEnd/0"
+printf '1\na' > "$pWriteEnd/0"
 pWriteEnd=$(pAt 1 0 p)
-printf 'b' > "$pWriteEnd/0"
+printf '1\nb' > "$pWriteEnd/0"
 pReadEnd=$(pAt p 1 0)
 case $(timeout 1 cat "$pReadEnd/0") in
-  ab|ba)
+  $'1\na1\nb'|$'1\nb1\na')
     ;;
   *)
     exit 1
@@ -335,15 +337,18 @@ case $(timeout 1 cat "$pReadEnd/0") in
 esac
 "$pIccPatch/remove" "$pDir"
 # A seat that reads nothing stops the tees that feed it once its cable fills,
-# and p's merge goes on to the next inlet: seats 0 and 1 each put on more
-# than one pipe holds while seat 2 reads nothing, and what p has after two
-# seconds is short of all of the first, with the other's after it.
+# and p's merge waits for the rest of the message it is on and lets no other
+# in: seats 0 and 1 each put on more than one pipe holds while seat 2 reads
+# nothing, and what p has after two seconds is short of all of the first,
+# with nothing of the other's. Once seat 2 reads, p has both, each whole.
 vMake mesh-p 3
 aJobs=()
-for osSeat in 0 1; do
-  pWriteEnd=$(pAt "$osSeat" 0 p)
-  head -c 100000 /dev/zero | tr '\0' "$osSeat" |
-    timeout 10 dd of="$pWriteEnd/0" bs=4096 2>/dev/null &
+for osSaid in 0:a 1:b; do
+  pWriteEnd=$(pAt "${osSaid%:*}" 0 p)
+  {
+    echo 100000
+    head -c 100000 /dev/zero | tr '\0' "${osSaid#*:}"
+  } | timeout 10 dd of="$pWriteEnd/0" bs=4096 2>/dev/null &
   aJobs+=($!)
 done
 pReadEnd=$(pAt 0 1 1)
@@ -353,20 +358,34 @@ pReadEnd=$(pAt 1 1 0)
 timeout 10 dd if="$pReadEnd/0" of=/dev/null bs=4096 2>/dev/null &
 aJobs+=($!)
 pReadEnd=$(pAt p 1 0)
-timeout 2 head -c 200000 "$pReadEnd/0" > "$pWork/met" || :
-osFirst=$(head -c 1 "$pWork/met")
-[ "$(tr -cd "$osFirst" < "$pWork/met" | wc -c)" -lt 100000 ]
-[ "$(tr -d "$osFirst" < "$pWork/met" | wc -c)" -gt 0 ]
+# dd and not head, which cut off loses what it has read and not yet written
+timeout 2 dd if="$pReadEnd/0" of="$pWork/met" bs=4096 2>/dev/null || :
+nMet=$(wc -c < "$pWork/met")
+[ "$nMet" -lt 100007 ]
+[ "$(tail -c +8 "$pWork/met" | tr -s ab | wc -c)" -eq 1 ]
+for osSeat in 0 1; do
+  pLate=$(pAt 2 1 "$osSeat")
+  timeout 10 dd if="$pLate/0" of=/dev/null bs=4096 2>/dev/null &
+  aJobs+=($!)
+done
+timeout 5 head -c $((200014 - nMet)) "$pReadEnd/0" >> "$pWork/met"
+case $(tr -s ab < "$pWork/met") in
+  $'100000\na100000\nb'|$'100000\nb100000\na')
+    ;;
+  *)
+    exit 1
+    ;;
+esac
+[ "$(tr -cd a < "$pWork/met" | wc -c)" -eq 100000 ]
 "$pIccPatch/remove" "$pDir"
 wait "${aJobs[@]}" || :
-# p's cable from the merge is three deep, one pipe for each seat in it
 vMake ring-p 3 6
-vMade icc-pipes 16
-vMade icc-tee 6
+vMade icc-pipes 14
+vMade icc-tee 4
 vMade icc-merge 1
-vEnds 16
-# one coupler per seat, and two pipes of p's cable no seat holds
-[ "$(grep -c '^- ' "$pDir/patch")" -eq 5 ]
+vEnds 14
+# one coupler per seat
+[ "$(grep -c '^- ' "$pDir/patch")" -eq 3 ]
 [ "$(pEnd 1 1 0)" != "$(pEnd 1 1 p)" ]
 pWriteEnd=$(pAt 1 0 2)
 "$pIccFrames/write" "$pWriteEnd" 0 < "$pIn"
@@ -400,36 +419,39 @@ pReadEnd=$(pAt 0 1 p)
 [ "$(timeout 1 cat "$pReadEnd/0")" = hi ]
 "$pIccPatch/remove" "$pDir"
 # DEPTH: every cable a seat reads through a fitting is that many pipes in
-# series, and the map names every one of them, and p's from the merge is
-# three times that. Five deep, a tee's cable to each seat holds more than a
+# series, and the map names every one of them, and p's merge holds as many
+# for each seat. Five deep, a tee's cable to each seat holds more than a
 # mesh of single pipes does, so a write bigger than that goes on with nobody
 # reading, waits whole in every other seat's cable from the writer and in
-# p's, and comes out whole at each, one after another.
+# p's merge, and comes out whole at each, one after another.
 vMake mesh-p 3 2 5
 "$pIccPatch/list" | grep -qx "$pDir up mesh-p 3 2 5"
-vMade icc-pipes 51
-vMade icc-tee 41
+vMade icc-pipes 37
+vMade icc-tee 27
 vMade icc-merge 1
-vEnds 51
-[ "$(grep -c '^- ' "$pDir/patch")" -eq 41 ]
-"$pIccRaspberry/raspberry" 300000 > "$pWork/deep"
+vEnds 37
+[ "$(grep -c '^- ' "$pDir/patch")" -eq 27 ]
+{
+  echo 300000
+  "$pIccRaspberry/raspberry" 300000
+} > "$pWork/deep"
 pWriteEnd=$(pAt 1 0 p)
 timeout 10 dd if="$pWork/deep" of="$pWriteEnd/0" bs=4096 2>/dev/null
 for osSeat in 0 2 p; do
   pReadEnd=$(pAt $osSeat 1 1)
-  timeout 5 head -c 300000 "$pReadEnd/0" | cmp - "$pWork/deep"
+  timeout 5 head -c 300007 "$pReadEnd/0" | cmp - "$pWork/deep"
 done
 osPieces=$(cut -d' ' -f1 "$pDir/made")
 "$pIccPatch/remove" "$pDir"
 [ ! -d "$pDir" ]
 for pPiece in $osPieces; do [ ! -e "$pPiece" ]; done
-# ring-p, two deep: every cable a seat reads in series, p's from the merge
-# twice that, a Frames payload through a seat's hop and through p's merge
+# ring-p, two deep: every cable a seat reads in series, p's merge as deep, a
+# Frames payload through a seat's hop and through p's merge
 vMake ring-p 2 6 2
-vMade icc-pipes 17
-vMade icc-tee 10
+vMade icc-pipes 14
+vMade icc-tee 7
 vMade icc-merge 1
-vEnds 17
+vEnds 14
 pWriteEnd=$(pAt 0 0 1)
 "$pIccFrames/write" "$pWriteEnd" 0 < "$pIn"
 pReadEnd=$(pAt 1 1 0)

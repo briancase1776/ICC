@@ -79,14 +79,15 @@ reads on the other. On the rest a seat's own words do not come back to
 it, since there is no tee to hand them round.
 
 DEPTH is how many pipes in series a cable a seat reads through a
-fitting is: a tee's to a seat, a merge's to p N times over, and on a
-ring-p 1 the hop tee's to p. Each pipe after the first is a one-outlet
+fitting is: a tee's to a seat, and on a ring-p 1 the hop tee's to p, and
+how deep p's merge is. Each pipe of a cable after the first is a one-outlet
 tee from the one before it, lane for lane, so the cable carries one way:
 what goes into the first pipe comes out of the last, where the seat
 holds it, and the map names that pipe, as it would the one pipe at
 DEPTH 1. Depth is room for what waits on a seat that has not read yet.
-p's cable from a merge, on a mesh-p or a ring-p, carries what all N
-seats write, so it is N times DEPTH, as Merge says of its outlet. A
+What waits on p, on a mesh-p or a ring-p, waits in the merge, in DEPTH
+fifos of its own for each seat, as Merge says, so p's cable from it is
+one pipe. A
 cable a fitting reads, a seat's into a tee and a tee's into a merge,
 keeps moving, and is one pipe. So is a pipe two seats share, the one
 that is the whole of a star's cable, a ring's, a mesh 2 or a mesh-p 1,
@@ -105,10 +106,9 @@ other side, comma separated. Pipes says what a side writes and reads.
 SEAT and PEERS are both `-` on a pipe that joins two fittings and
 nothing else. Nobody holds either side of it, and SIDE names the free
 one. A mesh-p and a ring-p have one per seat, between that seat's tee
-and p's merge, and one for every pipe of p's cable from the merge but
-the last, which p holds: that cable is N times DEPTH, so there are N-1
-of those even at DEPTH 1. At a DEPTH past 1, every pipe of a seat's
-cable but the one it holds is one too.
+and p's merge. At a DEPTH past 1, every pipe of a seat's cable but the
+one it holds is one too. The fifos p's merge makes for itself are not
+pipes, and are in its directory and not in the map.
 There is nothing to hold and nothing to do with such a line. It is
 there so the map names every pipe the shape made, and remove takes
 those pipes with the rest.
@@ -128,9 +128,8 @@ those pipes with the rest.
   receives from PEERS and sends nowhere. Tee's and Merge's SKILL.md say
   why. No pipe a seat holds has two writers on it, in any shape, so such a
   line is the whole of it: two names, both ways; one name, one way. A
-  merge's outlet carries every inlet, all through its one copier, and
-  no seat holds it, so its line names none: it is the first pipe of p's
-  cable from the merge, and p holds the last.
+  merge's outlet carries every inlet, all through its one copier, and p
+  holds it.
 
     grep '^3 ' "$pPatchDir/patch"                  every end seat 3 holds
 
@@ -148,37 +147,25 @@ those pipes with the rest.
 - A patch is the sum of its parts. Every fact in Pipes' SKILL.md holds
   for every end, and every fact in Tee's and Merge's for every copy. The
   bay adds nothing to them.
-- On a read end with more than one PEER, nothing says which one a byte
-  came from, and two writing at once interleave, as Pipes, Tee and Merge
-  say. Whose turn it is, is agreed above this skill.
-- Where writes meet is the merge seat p reads on a mesh-p or a ring-p.
-  Merge says when two seats writing at once come out each whole there
-  and when they interleave, and nowhere else do two writers share a
-  pipe. A star and a ring have no fittings, and a mesh no merge: every
-  read end on a mesh has one writer, and nothing meets.
-- What writes into each inlet of p's merge is a seat's tee, not the
-  seat. The tee reads up to 8192 bytes at a time, writes them to the
-  seats' cables first and the merge's inlet last, and reads again, and
-  nothing makes the next chunk land before the merge looks again. So
-  the inlet can go empty partway through what a seat puts on, while
-  every seat reads, and the merge lets another inlet in, as Merge says.
-  Only a write of at most PIPE_BUF that the tee reads alone comes out
-  whole for certain. Measured on a mesh-p 3, three seats putting on at
-  once a short header and 3000 to 400000 bytes, printf into dd bs=4096,
-  every seat reading all along: with no load added, whole in 1000 of
-  1000 trials. With a busy loop for every CPU, 2199 of 2200; the one
-  cut came after the header, which printf writes on its own. With four
-  for every CPU, 8000 to 100000 bytes were cut in 26 of 1200, and 3000
-  and 400000 in none of 600. Every cut came after the first 4096 bytes,
-  with other seats' bytes inside it. Under that load, dd writing
-  straight into a merge's inlets, with no tee, was cut in none of 300.
+- A read end with more than one PEER is p's, from its merge. Nothing there
+  says which seat a message came from but what is in it.
+- On a mesh-p of two or more, and a ring-p of two or more, what a seat
+  writes goes through p's merge, so it is messages, a count line and that
+  many bytes, as Merge says. Bytes that are not end the merge, and the
+  patch is down.
+- Where writes meet is that merge, and nowhere else do two writers share a
+  pipe. Every message comes out of it whole, whoever else is writing. A
+  star and a ring have no fittings, and a mesh no merge: every read end on
+  a mesh has one writer, and nothing meets.
+- What writes into p's merge is a seat's tee, not the seat, and the tee
+  can fall behind partway through a message. The merge goes by the count,
+  so that changes when a message comes out and not whether it is whole.
 - A seat that does not read stops each tee that feeds it once its cable
-  from that tee fills; that tee puts nothing more into its inlet, and
-  the merge goes on to the others. On a mesh-p 3 at DEPTH 1, every seat
-  writing 100000 bytes and one reading nothing for a second: cut in 40
-  of 40, p getting the first 60K or so of each of the other two and the
-  rest once that seat read. At DEPTH 2, whose cable holds all 100000,
-  whole in 40 of 40.
+  from that tee fills, and that tee puts nothing more into p's merge
+  either. If that is partway through a message, the merge waits for the
+  rest, and p hears nothing from any seat until that one reads. It comes
+  out whole then. A DEPTH whose cable holds a whole message keeps the tee
+  moving, and p waits on nobody.
 - Nothing a seat writes comes back to it through a fitting, and nothing
   p writes comes back to p, except on a ring-p 1, where the hop tee goes
   round to the one seat there is. On a mesh each read end carries one
@@ -193,7 +180,8 @@ those pipes with the rest.
   which only the bay knows: a star or a ring one, a ring-p hop two, a
   mesh of three or more two and three to p on a mesh-p, and a shape
   that collapsed to one pipe one, each cable a seat reads through a
-  fitting counting DEPTH, and p's from a merge N times that.
+  fitting counting DEPTH, and so does the pipe from a seat's tee into p's
+  merge.
   What one pipe holds is Pipes' fact, and Tee's and Merge's SKILL.md say
   what a fitting adds; each joint in a cable is a tee, and holds what
   one does. It is not one number: measured on a mesh 3, 132K went every

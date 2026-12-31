@@ -202,7 +202,7 @@ done
         iPer=$(((iPer + 1) % nPerSrc))
       done
     done
-    [ "$bIdle" -eq 0 ] || read -t 0.05 -u "$fdIdle" || :
+    [ "$bIdle" -eq 0 ] || read -t 0.01 -u "$fdIdle" || :
   done
 ) < /dev/null &
 pidCopier=$!

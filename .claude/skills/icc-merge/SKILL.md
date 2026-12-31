@@ -117,6 +117,8 @@ of the lanes. The skill adds nothing to them.
   that arrives at a quiet merge can wait that long before it moves.
   Nothing is forked to wait. A head(1) is forked for each message, or for
   each page of one with more than one lane a side.
+  4 MiB put on a quiet merge two deep came across in a median of 52 ms,
+  with no load added, most of it this wait.
 - create opens every lane itself, and the copier and the dd's inherit
   them. A pipe whose hold is dead blocks that open, so it blocks
   create, where the caller's bound reaches it; Pipes says what a dead

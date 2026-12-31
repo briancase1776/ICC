@@ -16213,3 +16213,212 @@ t=20 131ms whole 012
 ok   stalled 100000 depth 2 no flag, 20 trials: 20 whole, 0 cut, 0 lost or wrong
 0 off
 @ end 2026-12-31T08:03:44Z status 0, load 16.43 11.88 5.65
+@ run 2026-12-31T18:25:52Z merge 0 10
+@ icc bff88b8e7ce64f4143896f0abdab279c44cbeadb clean
+@ box 4 cpus, load 0.12 0.06 0.01, Linux 6.18.44-fc-v5796 x86_64, bash 5.2.21(1)-release, coreutils 9.4, Intel(R) Xeon(R) Processor @ 2.30GHz
+case reading 3000 depth 1 iflag=fullblock: load 0.12 0.06 0.01
+t=1 22ms whole 012
+t=2 42ms whole 012
+t=3 46ms whole 012
+t=4 44ms whole 012
+t=5 45ms whole 012
+t=6 42ms whole 012
+t=7 46ms whole 012
+t=8 45ms whole 012
+t=9 42ms whole 012
+t=10 43ms whole 012
+ok   reading 3000 depth 1 iflag=fullblock, 10 trials: 10 whole, 0 cut, 0 lost or wrong
+case reading 8000 depth 1 iflag=fullblock: load 0.11 0.06 0.01
+t=1 24ms whole 012
+t=2 45ms whole 012
+t=3 44ms whole 012
+t=4 42ms whole 012
+t=5 46ms whole 012
+t=6 45ms whole 012
+t=7 42ms whole 012
+t=8 45ms whole 012
+t=9 45ms whole 012
+t=10 43ms whole 012
+ok   reading 8000 depth 1 iflag=fullblock, 10 trials: 10 whole, 0 cut, 0 lost or wrong
+case reading 20000 depth 1 iflag=fullblock: load 0.11 0.06 0.01
+t=1 19ms whole 012
+t=2 45ms whole 012
+t=3 44ms whole 012
+t=4 43ms whole 012
+t=5 44ms whole 012
+t=6 43ms whole 012
+t=7 44ms whole 012
+t=8 44ms whole 012
+t=9 43ms whole 012
+t=10 44ms whole 012
+ok   reading 20000 depth 1 iflag=fullblock, 10 trials: 10 whole, 0 cut, 0 lost or wrong
+case reading 100000 depth 2 iflag=fullblock: load 0.10 0.06 0.01
+t=1 12ms whole 012
+t=2 44ms whole 012
+t=3 45ms whole 012
+t=4 44ms whole 012
+t=5 43ms whole 012
+t=6 46ms whole 012
+t=7 45ms whole 012
+t=8 43ms whole 012
+t=9 44ms whole 012
+t=10 45ms whole 012
+ok   reading 100000 depth 2 iflag=fullblock, 10 trials: 10 whole, 0 cut, 0 lost or wrong
+case reading 400000 depth 6 iflag=fullblock: load 0.09 0.05 0.01
+t=1 47ms whole 012
+t=2 42ms whole 012
+t=3 45ms whole 012
+t=4 44ms whole 012
+t=5 45ms whole 012
+t=6 44ms whole 012
+t=7 47ms whole 012
+t=8 41ms whole 012
+t=9 46ms whole 012
+t=10 44ms whole 012
+ok   reading 400000 depth 6 iflag=fullblock, 10 trials: 10 whole, 0 cut, 0 lost or wrong
+case reading 3000 depth 1 no flag: load 0.16 0.07 0.02
+t=1 19ms whole 012
+t=2 44ms whole 012
+t=3 46ms whole 012
+t=4 45ms whole 012
+t=5 44ms whole 012
+t=6 43ms whole 012
+t=7 44ms whole 012
+t=8 42ms whole 012
+t=9 44ms whole 012
+t=10 45ms whole 012
+ok   reading 3000 depth 1 no flag, 10 trials: 10 whole, 0 cut, 0 lost or wrong
+case reading 8000 depth 1 no flag: load 0.16 0.07 0.02
+t=1 22ms whole 012
+t=2 42ms whole 012
+t=3 45ms whole 012
+t=4 45ms whole 012
+t=5 45ms whole 012
+t=6 42ms whole 012
+t=7 46ms whole 012
+t=8 42ms whole 012
+t=9 46ms whole 012
+t=10 46ms whole 012
+ok   reading 8000 depth 1 no flag, 10 trials: 10 whole, 0 cut, 0 lost or wrong
+case reading 20000 depth 1 no flag: load 0.15 0.07 0.02
+t=1 16ms whole 012
+t=2 45ms whole 012
+t=3 45ms whole 012
+t=4 45ms whole 012
+t=5 45ms whole 012
+t=6 45ms whole 012
+t=7 43ms whole 012
+t=8 44ms whole 012
+t=9 46ms whole 012
+t=10 44ms whole 012
+ok   reading 20000 depth 1 no flag, 10 trials: 10 whole, 0 cut, 0 lost or wrong
+case reading 100000 depth 2 no flag: load 0.14 0.07 0.01
+t=1 19ms whole 012
+t=2 45ms whole 012
+t=3 44ms whole 012
+t=4 45ms whole 012
+t=5 42ms whole 012
+t=6 45ms whole 012
+t=7 44ms whole 012
+t=8 45ms whole 012
+t=9 44ms whole 012
+t=10 45ms whole 012
+ok   reading 100000 depth 2 no flag, 10 trials: 10 whole, 0 cut, 0 lost or wrong
+case reading 400000 depth 6 no flag: load 0.29 0.10 0.03
+t=1 53ms whole 012
+t=2 46ms whole 012
+t=3 44ms whole 012
+t=4 42ms whole 012
+t=5 43ms whole 012
+t=6 45ms whole 012
+t=7 44ms whole 012
+t=8 47ms whole 012
+t=9 43ms whole 012
+t=10 46ms whole 012
+ok   reading 400000 depth 6 no flag, 10 trials: 10 whole, 0 cut, 0 lost or wrong
+case no-tee 20000 iflag=fullblock: load 0.29 0.10 0.03
+t=1 31ms whole 012
+t=2 45ms whole 012
+t=3 43ms whole 012
+t=4 42ms whole 012
+t=5 44ms whole 012
+t=6 44ms whole 012
+t=7 44ms whole 012
+t=8 46ms whole 012
+t=9 45ms whole 012
+t=10 46ms whole 012
+ok   no-tee 20000 iflag=fullblock, 10 trials: 10 whole, 0 cut, 0 lost or wrong
+case no-tee 20000 no flag: load 0.27 0.10 0.02
+t=1 36ms whole 012
+t=2 44ms whole 012
+t=3 45ms whole 012
+t=4 43ms whole 012
+t=5 44ms whole 012
+t=6 43ms whole 012
+t=7 46ms whole 012
+t=8 43ms whole 012
+t=9 45ms whole 012
+t=10 43ms whole 012
+ok   no-tee 20000 no flag, 10 trials: 10 whole, 0 cut, 0 lost or wrong
+case stalled 100000 depth 1 iflag=fullblock: load 0.32 0.11 0.03
+t=1 1012ms whole 012
+t=2 1012ms whole 012
+t=3 1012ms whole 012
+t=4 1015ms whole 012
+t=5 1012ms whole 012
+t=6 1013ms whole 012
+t=7 1012ms whole 012
+t=8 1014ms whole 012
+t=9 1011ms whole 012
+t=10 1011ms whole 012
+ok   stalled 100000 depth 1 iflag=fullblock, 10 trials: 10 whole, 0 cut, 0 lost or wrong
+case stalled 100000 depth 2 iflag=fullblock: load 0.23 0.11 0.03
+t=1 16ms whole 012
+t=2 58ms whole 012
+t=3 50ms whole 012
+t=4 41ms whole 012
+t=5 36ms whole 012
+t=6 28ms whole 012
+t=7 19ms whole 012
+t=8 11ms whole 012
+t=9 55ms whole 012
+t=10 49ms whole 012
+ok   stalled 100000 depth 2 iflag=fullblock, 10 trials: 10 whole, 0 cut, 0 lost or wrong
+case stalled 100000 depth 1 no flag: load 0.16 0.10 0.03
+t=1 1012ms whole 012
+t=2 1013ms whole 012
+t=3 1011ms whole 012
+t=4 1011ms whole 012
+t=5 1010ms whole 012
+t=6 1010ms whole 012
+t=7 1012ms whole 012
+t=8 1011ms whole 012
+t=9 1012ms whole 012
+t=10 1013ms whole 012
+ok   stalled 100000 depth 1 no flag, 10 trials: 10 whole, 0 cut, 0 lost or wrong
+case stalled 100000 depth 2 no flag: load 0.18 0.10 0.03
+t=1 18ms whole 012
+t=2 11ms whole 012
+t=3 56ms whole 012
+t=4 47ms whole 012
+t=5 44ms whole 012
+t=6 35ms whole 012
+t=7 27ms whole 012
+t=8 17ms whole 012
+t=9 59ms whole 012
+t=10 50ms whole 012
+ok   stalled 100000 depth 2 no flag, 10 trials: 10 whole, 0 cut, 0 lost or wrong
+case rate 4 MiB: load 0.12 0.10 0.03
+t=1 56ms whole
+t=2 52ms whole
+t=3 52ms whole
+t=4 51ms whole
+t=5 53ms whole
+t=6 52ms whole
+t=7 53ms whole
+t=8 52ms whole
+t=9 53ms whole
+t=10 54ms whole
+ok   rate 4 MiB, 10 trials: 10 whole, median 52ms; counted once, 2 forked, whole 1
+0 off
+@ end 2026-12-31T18:28:03Z status 0, load 0.12 0.10 0.03

@@ -2,7 +2,8 @@
 ##
 # @file merge.sh
 # @brief Calibrate what Patch's SKILL.md says of a tee into p's merge, with
-#        load added and without.
+#        load added and without, and what Merge's says of how fast it
+#        moves 4 MiB.
 # @details merge.sh [LOAD [TRIALS]]. LOAD, a count, default 0, is how many
 #          busy loops run for every CPU throughout; TRIALS, a count more
 #          than zero, default 100, how many trials each case has. A case
@@ -15,20 +16,27 @@
 #          20000 at DEPTH 1, 100000 at 2, 400000 at 6. The same 20000
 #          written straight into a merge's three inlets, no tee. 100000 at
 #          DEPTH 1 and 2, seat 2 reading nothing for the first second.
+#          Then a message of 4 MiB put on one inlet of a merge two deep,
+#          timed each trial, and once more with what the merge forks
+#          counted.
 #          Each trial prints a line: how long p took from the release, and
 #          whole and the order the seats came in; or cut and the runs p
 #          got, a header as h and a body as its letter, with their
 #          lengths; or wrong, the writers' and p's status, how much p got
 #          and how much was left, and the runs. Each case then prints a
 #          line, ok or off in front as vFound says: whole every time, in
-#          every case and at any load, as Merge says. The runs recorded up
-#          to 2026-10-05 are of a merge that went by when an inlet was
+#          every case and at any load, as Merge says. The 4 MiB crosses
+#          with two forked, the dd between its two fifos and a head for
+#          the message, and how long it took is what was found. The runs
+#          recorded up to 2026-10-06 are of a merge that went by when an
+#          inlet was
 #          empty and not by a count: they put the SEAT line outside the
 #          length, and ok there was not always whole.
 # @stdin nothing
 # @stdout one line per trial, and one per case
 # @stderr whatever failed outside a trial
-# @exit 0 every case came out as Patch says; 1 one did not
+# @exit 0 every case came out as Patch's and Merge's SKILL.md say; 1 one
+#       did not
 #
 # Copyright (c) 2026 Brian Case. All rights reserved.
 # AI contributor: Claude (Anthropic)
@@ -256,6 +264,76 @@ vCase() {
   vFound $((nWhole == nTrials)) "$osCase"
 }
 
+##
+# @fn vRate()
+# @brief Time a message of 4 MiB across a merge of one inlet, trial by
+#        trial, and count what the merge forks for it once.
+# @details The count is taken by a dd and a head first on the merge's PATH
+#          that note themselves and exec the real ones, so that trial is
+#          not timed.
+# @stdout a line per trial, and one for the case
+# @global nOff - added to; the pieces it makes - set, and taken
+# @return 0
+##
+vRate() {
+  local iTrial
+  local nMs
+  local aMs=()
+  local nWhole=0
+  local nMedian
+  local nForked
+  local bCounted=0
+  local pidRead
+  local osTool
+  {
+    echo 4194304
+    head -c 4194304 /dev/urandom
+  } > "$pWork/big"
+  mkdir -p "$pWork/bin"
+  for osTool in dd head; do
+    printf '%s\n' '#!/bin/bash' 'echo >> "${0%/*}/forked"' \
+      "exec $(type -P "$osTool") \"\$@\"" > "$pWork/bin/$osTool"
+    chmod +x "$pWork/bin/$osTool"
+  done
+  : > "$pWork/bin/forked"
+  echo "case rate 4 MiB: load $(cut -d' ' -f1-3 /proc/loadavg)"
+  aInlets=("$("$pIccPipes/create" 2)")
+  pOutlet=$("$pIccPipes/create" 2)
+  pMerge=$("$pIccMerge/create" "$pOutlet" 0 2 "${aInlets[0]}")
+  for ((iTrial = 1; iTrial <= nTrials; iTrial++)); do
+    timeout 120 head -c 4194312 "$pOutlet/0" > "$pWork/got" &
+    pidRead=$!
+    nMs=${EPOCHREALTIME//[!0-9]/}
+    timeout 120 dd if="$pWork/big" of="${aInlets[0]}/0" bs=4096 \
+      status=none || :
+    wait "$pidRead" || :
+    nMs=$(((${EPOCHREALTIME//[!0-9]/} - nMs) / 1000))
+    aMs+=("$nMs")
+    if cmp -s "$pWork/big" "$pWork/got"; then
+      nWhole=$((nWhole + 1))
+      echo "t=$iTrial ${nMs}ms whole"
+    else
+      echo "t=$iTrial ${nMs}ms wrong, $(wc -c < "$pWork/got") of 4194312"
+    fi
+  done
+  "$pIccMerge/remove" "$pMerge" || :
+  pMerge=$(PATH=$pWork/bin:$PATH "$pIccMerge/create" "$pOutlet" 0 2 \
+    "${aInlets[0]}")
+  timeout 120 head -c 4194312 "$pOutlet/0" > "$pWork/got" &
+  pidRead=$!
+  timeout 120 dd if="$pWork/big" of="${aInlets[0]}/0" bs=4096 status=none ||
+    :
+  wait "$pidRead" || :
+  ! cmp -s "$pWork/big" "$pWork/got" || bCounted=1
+  nForked=$(wc -l < "$pWork/bin/forked")
+  vTake
+  nMedian=$(printf '%s\n' "${aMs[@]}" | sort -n |
+    awk '{a[NR] = $1} END {print a[int((NR + 1) / 2)]}')
+  vFound $((nWhole == nTrials && bCounted && nForked == 2)) \
+    "rate 4 MiB, $nTrials trials: $nWhole whole, median ${nMedian}ms;" \
+    "counted once, $nForked forked, whole $bCounted"
+}
+
 osLetters=abc
 for osFlag in iflag=fullblock ''; do
   for osSpec in 3000:1 8000:1 20000:1 100000:2 400000:6; do
@@ -270,6 +348,8 @@ for osFlag in iflag=fullblock ''; do
     vCase stalled 100000 "$nDepth" "$osFlag"
   done
 done
+
+vRate
 
 echo "$nOff off"
 [ "$nOff" -eq 0 ]

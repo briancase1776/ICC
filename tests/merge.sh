@@ -12,7 +12,9 @@
 #          out each whole, and nothing is read until both writers are
 #          done, so the merge's own fifos hold what the outlet does not. A
 #          line that is not a count ends the merge, and so does an inlet
-#          that goes, and either leaves nothing running. An inlet
+#          that goes, and an outlet that can no longer be written, with
+#          SIGPIPE ignored and not, and none leaves anything running. An
+#          inlet
 #          waiting its turn holds as many pages as Merge says. A merge whose
 #          outlet is full and unread is removed with nothing of it left
 #          running. An inlet that is the outlet, one given twice, a lane
@@ -53,6 +55,7 @@ pOddA=
 pOddB=
 pLoneA=
 pLoneB=
+pDead=
 pMergeDir=
 pOutside=
 pDeep=
@@ -64,7 +67,7 @@ vArm '[ -n "$pMergeDir" ] && "$pIccMerge/remove" "$pMergeDir" 2>/dev/null || :
         rm -rf "$pFake"
       done
       for pPipe in $pPipeA $pPipeB $pPipeC $pNarrow $pBroken $pOddA $pOddB \
-          $pLoneA $pLoneB; do
+          $pLoneA $pLoneB $pDead; do
         "$pIccPipes/remove" "$pPipe" 2>/dev/null || rm -rf "$pPipe"
       done
       cd /
@@ -296,6 +299,18 @@ case $(ps -o stat= -p "$pidCopier" 2>/dev/null) in
     exit 1
     ;;
 esac
+# An outlet that can no longer be written ends the merge too, whether or not
+# whoever made it ignores SIGPIPE. Set by env, since a trap cannot undo an
+# ignore the harness started with.
+for osSigPipe in --default-signal=PIPE --ignore-signal=PIPE; do
+  pDead=$("$pIccPipes/create" 2)
+  pMergeDir=$(env "$osSigPipe" "$pIccMerge/create" "$pDead" 0 3 "$pLoneB")
+  pidCopier=$(cat "$pMergeDir/pid")
+  "$pIccPipes/remove" "$pDead"
+  printf '4\npfft' > "$pLoneB/0"
+  vGone "$pidCopier"
+  "$pIccMerge/remove" "$pMergeDir"
+done
 # An inlet that goes ends the merge, however deep its stack.
 pMergeDir=$("$pIccMerge/create" "$pPipeC" 0 3 "$pPipeA" "$pPipeB")
 pidCopier=$(cat "$pMergeDir/pid")
